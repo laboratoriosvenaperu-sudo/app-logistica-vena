@@ -254,7 +254,7 @@ if menu_logistica == "📦 Gestión de Pedidos":
         with col_lbl_p:
             st.write("Seleccione un pedido en la tabla de abajo para ver su detalle de picking y empaque:")
         with col_btn_p:
-            with st.popover("--", help="Elegir columnas de pedidos"):
+            with st.popover("---", help="Elegir columnas de pedidos"):
                 cols_visibles_pedidos = st.multiselect(
                     "Columnas",
                     options=cols_orden_pedidos,
@@ -381,7 +381,10 @@ if menu_logistica == "📦 Gestión de Pedidos":
                     except Exception:
                         pass
 
-                    # Botón de exportación a Excel con la estructura solicitada
+                    # Botón de exportación a Excel con la estructura y estilos solicitados
+                    from openpyxl.styles import Font, PatternFill, Border, Side, Alignment
+                    from openpyxl.utils import get_column_letter
+
                     output = BytesIO()
                     with pd.ExcelWriter(output, engine='openpyxl') as writer:
                         wb = writer.book
@@ -391,10 +394,13 @@ if menu_logistica == "📦 Gestión de Pedidos":
 
                         # Cabecera: Nombre del cliente
                         ws.append([str(p_info.get("nombre_cliente", "")).upper()])
+                        ws.cell(row=1, column=1).font = Font(name="Calibri", size=12, bold=True)
+
                         # Dejando una fila
                         ws.append([])
 
-                        # Tabla resumen del detalle del pedido
+                        # Fila 3: Encabezados de la tabla resumen
+                        fila_encabezado = 3
                         ws.append(["codigo", "descripcion del producto", "cantidad", "precio"])
 
                         total_pedido_excel = 0.0
@@ -406,17 +412,67 @@ if menu_logistica == "📦 Gestión de Pedidos":
                             total_pedido_excel += precio_total_item
                             ws.append([cod_item, desc_item, cant_item, round(precio_total_item, 2)])
 
-                        # Al final de la columna precio, el total del pedido
+                        # Fila del total del pedido al final de la columna precio
+                        fila_total = ws.max_row + 1
                         ws.append(["", "", "TOTAL DEL PEDIDO:", round(total_pedido_excel, 2)])
+
+                        # Estilos para encabezados (plomo rata, negrita, un poco más grande) y bordes de tabla
+                        fill_plomo_rata = PatternFill(start_color="A6A6A6", end_color="A6A6A6", fill_type="solid")
+                        font_encabezado = Font(name="Calibri", size=11, bold=True, color="000000")
+                        font_cuerpo = Font(name="Calibri", size=10, bold=False, color="000000")
+                        font_total = Font(name="Calibri", size=10, bold=True, color="000000")
+
+                        lado_fino = Side(border_style="thin", color="595959")
+                        borde_celda = Border(left=lado_fino, right=lado_fino, top=lado_fino, bottom=lado_fino)
+
+                        for col_idx in range(1, 5):
+                            celda_hdr = ws.cell(row=fila_encabezado, column=col_idx)
+                            celda_hdr.fill = fill_plomo_rata
+                            celda_hdr.font = font_encabezado
+                            celda_hdr.border = borde_celda
+                            celda_hdr.alignment = Alignment(vertical="center", horizontal="left" if col_idx <= 2 else "right")
+
+                        for fila_idx in range(fila_encabezado + 1, fila_total):
+                            for col_idx in range(1, 5):
+                                celda_body = ws.cell(row=fila_idx, column=col_idx)
+                                celda_body.font = font_cuerpo
+                                celda_body.border = borde_celda
+                                if col_idx == 2:
+                                    celda_body.alignment = Alignment(vertical="center", wrap_text=True)
+                                elif col_idx in (3, 4):
+                                    celda_body.alignment = Alignment(vertical="center", horizontal="right")
+
+                        for col_idx in range(1, 5):
+                            celda_tot = ws.cell(row=fila_total, column=col_idx)
+                            celda_tot.font = font_total
+                            celda_tot.border = borde_celda
+                            if col_idx in (3, 4):
+                                celda_tot.alignment = Alignment(vertical="center", horizontal="right")
 
                         # Dejando 2 filas en blanco debajo
                         ws.append([])
                         ws.append([])
 
                         # Datos finales del cliente: RUC, Razón Social y Dirección de Envío
+                        fila_datos_inicio = ws.max_row + 1
                         ws.append(["RUC del Cliente:", ruc_cliente_excel])
                         ws.append(["Razón Social:", razon_social_excel])
                         ws.append(["Dirección de Envío:", direccion_envio_excel])
+
+                        for r_idx in range(fila_datos_inicio, fila_datos_inicio + 3):
+                            ws.cell(row=r_idx, column=1).font = Font(name="Calibri", size=10, bold=True)
+                            ws.cell(row=r_idx, column=2).font = Font(name="Calibri", size=10, bold=False)
+
+                        # Ajustar ancho de columnas automáticamente según el contenido
+                        for col_idx in range(1, ws.max_column + 1):
+                            col_letra = get_column_letter(col_idx)
+                            max_len = 0
+                            for row_cells in ws.iter_rows(min_col=col_idx, max_col=col_idx, min_row=1, max_row=ws.max_row):
+                                for cell in row_cells:
+                                    val_str = str(cell.value) if cell.value is not None else ""
+                                    if len(val_str) > max_len:
+                                        max_len = len(val_str)
+                            ws.column_dimensions[col_letra].width = max(max_len + 4, 14)
 
                     output.seek(0)
 
