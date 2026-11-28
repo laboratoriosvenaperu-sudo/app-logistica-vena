@@ -237,16 +237,17 @@ if menu_logistica == "📦 Gestión de Pedidos":
             use_container_width=True,
             selection_mode="single-row",
             on_select="rerun",
-            key="tabla_pedidos_almacen"
+            key=f"tabla_pedidos_almacen_{estado_filtro}"
         )
 
-        # Capturar el pedido seleccionado haciendo clic en la tabla
+        # Capturar el pedido seleccionado haciendo clic en la tabla de forma segura
         filas_seleccionadas = evento_seleccion.get("selection", {}).get("rows", [])
         
         pedido_seleccionado = None
         if filas_seleccionadas:
             indice_fila = filas_seleccionadas[0]
-            pedido_seleccionado = df_pedidos_filtrado.iloc[indice_fila]["n_pedido"]
+            if 0 <= indice_fila < len(df_pedidos_filtrado):
+                pedido_seleccionado = df_pedidos_filtrado.iloc[indice_fila]["n_pedido"]
 
         if pedido_seleccionado:
             st.markdown("---")
