@@ -254,7 +254,7 @@ if menu_logistica == "📦 Gestión de Pedidos":
         with col_lbl_p:
             st.write("Seleccione un pedido en la tabla de abajo para ver su detalle de picking y empaque:")
         with col_btn_p:
-            with st.popover("👁️", help="Elegir columnas de pedidos"):
+            with st.popover("--", help="Elegir columnas de pedidos"):
                 cols_visibles_pedidos = st.multiselect(
                     "Columnas",
                     options=cols_orden_pedidos,
