@@ -213,22 +213,27 @@ if menu_logistica == "📦 Gestión de Pedidos":
     if lista_pedidos:
         df_pedidos = pd.DataFrame(lista_pedidos)
         
-        estados_filtro_lista = ["Todos", "En proceso de Alistamiento / picking", "Por Despachar", "En Ruta", "Entregado"]
+        estados_filtro_lista = ["Registrado", "Todos", "En proceso de Alistamiento / picking", "Por Despachar", "En Ruta", "Entregado"]
         
         col_f1, col_f2 = st.columns([2, 2])
         with col_f1:
-            estado_filtro = st.selectbox("Filtrar por Estado de Pedido", options=estados_filtro_lista)
+            estado_filtro = st.selectbox("Filtrar por Estado de Pedido", options=estados_filtro_lista, index=0)
         
         if estado_filtro != "Todos":
-            df_pedidos_filtrado = df_pedidos[df_pedidos["estado_pedido"] == estado_filtro]
+            df_pedidos_filtrado = df_pedidos[df_pedidos["estado_pedido"] == estado_filtro].reset_index(drop=True)
         else:
-            df_pedidos_filtrado = df_pedidos
+            df_pedidos_filtrado = df_pedidos.reset_index(drop=True)
 
-        # Configuración de la tabla interactiva con selección de filas habilitada
+        # Configuración de la tabla interactiva con selección de filas habilitada y todas las columnas disponibles
         st.write("Seleccione un pedido en la tabla de abajo para ver su detalle de picking y empaque:")
         
+        cols_principales_pedidos = ["n_pedido", "nombre_cliente", "vendedor", "f_req_despacho", "estado_pedido", "total_pedido_importe"]
+        cols_orden_pedidos = [c for c in cols_principales_pedidos if c in df_pedidos_filtrado.columns] + [
+            c for c in df_pedidos_filtrado.columns if c not in cols_principales_pedidos
+        ]
+
         evento_seleccion = st.dataframe(
-            df_pedidos_filtrado[["n_pedido", "nombre_cliente", "vendedor", "f_req_despacho", "estado_pedido", "total_pedido_importe"]],
+            df_pedidos_filtrado[cols_orden_pedidos],
             use_container_width=True,
             selection_mode="single-row",
             on_select="rerun",
@@ -262,23 +267,16 @@ if menu_logistica == "📦 Gestión de Pedidos":
                         st.markdown(f"**🚚 Datos de Despacho**")
                         st.markdown(f"• **Fecha Req. Despacho:** {p_info['f_req_despacho']}")
                         st.markdown(f"• **Vendedor:** {p_info['vendedor']}")
+                        obs_valor = p_info.get('observacion') or "Ninguna"
+                        st.markdown(
+                            f"• **Observaciones:** <mark style='background-color: #FFF59D; color: #111111; padding: 2px 6px; border-radius: 4px; font-weight: 600;'>{obs_valor}</mark>",
+                            unsafe_allow_html=True
+                        )
                 
                 detalle_res = supabase.table("detalle_pedidos").select("*").eq("n_pedido", pedido_seleccionado).execute()
                 if detalle_res.data:
                     df_detalle_raw = pd.DataFrame(detalle_res.data)
                     
-                    # Construir la estructura solicitada para los ítems del pedido
-                    df_detalle = pd.DataFrame()
-                    df_detalle["Código del Producto"] = df_detalle_raw.get("codigo_producto", "")
-                    df_detalle["Producto"] = df_detalle_raw.get("producto", df_detalle_raw.get("descripcion", ""))
-                    df_detalle["Cantidad en Unidades"] = df_detalle_raw.get("cantidad", 0)
-                    
-                    # Calcular cantidad en docenas (asumiendo 12 unidades por docena si existe la columna)
-                    if "cantidad" in df_detalle_raw.columns:
-                        df_detalle["Cantidad en Docenas"] = df_detalle_raw["cantidad"] / 12.0
-                    else:
-                        df_detalle["Cantidad en Docenas"] = 0.0
-                        
                     # Extraer solo la fecha de pedido (sin hora si viene con formato timestamp)
                     f_pedido_str = str(p_info.get("f_pedido", ""))
                     if "T" in f_pedido_str:
@@ -286,20 +284,81 @@ if menu_logistica == "📦 Gestión de Pedidos":
                     elif " " in f_pedido_str:
                         f_pedido_str = f_pedido_str.split(" ")[0]
 
-                    df_detalle["Fecha de Pedido"] = f_pedido_str
-                    df_detalle["Fecha de Requerimiento de Despacho"] = p_info.get("f_req_despacho", "")
+                    # Construir vista completa con todas las columnas disponibles para el selector (ícono de ojo)
+                    df_detalle_vista = df_detalle_raw.copy()
+                    df_detalle_vista.insert(0, "Código del Producto", df_detalle_raw.get("codigo_producto", ""))
+                    df_detalle_vista.insert(1, "Producto", df_detalle_raw.get("producto", df_detalle_raw.get("descripcion", "")))
+                    df_detalle_vista.insert(2, "Cantidad en Unidades", df_detalle_raw.get("cantidad", 0))
+                    
+                    if "cantidad" in df_detalle_raw.columns:
+                        df_detalle_vista.insert(3, "Cantidad en Docenas", df_detalle_raw["cantidad"] / 12.0)
+                    else:
+                        df_detalle_vista.insert(3, "Cantidad en Docenas", 0.0)
+                        
+                    df_detalle_vista.insert(4, "Fecha de Pedido", f_pedido_str)
+                    df_detalle_vista.insert(5, "Fecha de Requerimiento de Despacho", p_info.get("f_req_despacho", ""))
 
                     st.write("**Ítems del Pedido (Picking y Packing):**")
-                    st.dataframe(df_detalle, use_container_width=True)
+                    st.dataframe(df_detalle_vista, use_container_width=True)
 
-                    # DataFrame específico para el Excel (Código del pedido y los campos solicitados del detalle)
-                    df_excel_export = df_detalle.copy()
-                    df_excel_export.insert(0, "N° de Pedido", pedido_seleccionado)
+                    # Obtener datos fiscales del cliente (RUC y Razón Social) para el pie del Excel
+                    ruc_cliente_excel = "S/N"
+                    razon_social_excel = str(p_info.get("nombre_cliente", ""))
+                    direccion_envio_excel = f"{p_info.get('direccion', '')} ({p_info.get('ciudad', '')} - {p_info.get('provincia', '')})".strip()
 
-                    # Botón de exportación a Excel para Picking con la estructura solicitada
+                    try:
+                        cli_id_busca = p_info.get("cliente_id")
+                        cli_excel_res = None
+                        if cli_id_busca:
+                            cli_excel_res = supabase.table("clientes").select("doc_identidad, nombre_cliente, grupo_clientes").eq("id", cli_id_busca).limit(1).execute()
+                        if (not cli_excel_res or not cli_excel_res.data) and p_info.get("nombre_cliente"):
+                            cli_excel_res = supabase.table("clientes").select("doc_identidad, nombre_cliente, grupo_clientes").eq("grupo_clientes", p_info.get("nombre_cliente")).limit(1).execute()
+                        if (not cli_excel_res or not cli_excel_res.data) and p_info.get("nombre_cliente"):
+                            cli_excel_res = supabase.table("clientes").select("doc_identidad, nombre_cliente, grupo_clientes").eq("nombre_cliente", p_info.get("nombre_cliente")).limit(1).execute()
+                        if cli_excel_res and cli_excel_res.data:
+                            datos_cli_db = cli_excel_res.data[0]
+                            ruc_cliente_excel = datos_cli_db.get("doc_identidad") or "S/N"
+                            razon_social_excel = datos_cli_db.get("nombre_cliente") or razon_social_excel
+                    except Exception:
+                        pass
+
+                    # Botón de exportación a Excel con la estructura solicitada
                     output = BytesIO()
                     with pd.ExcelWriter(output, engine='openpyxl') as writer:
-                        df_excel_export.to_excel(writer, sheet_name='Detalle Picking', index=False)
+                        wb = writer.book
+                        ws = wb.create_sheet(title='Detalle Picking')
+                        if 'Sheet' in wb.sheetnames:
+                            wb.remove(wb['Sheet'])
+
+                        # Cabecera: Nombre del cliente
+                        ws.append([str(p_info.get("nombre_cliente", "")).upper()])
+                        # Dejando una fila
+                        ws.append([])
+
+                        # Tabla resumen del detalle del pedido
+                        ws.append(["codigo", "descripcion del producto", "cantidad", "precio"])
+
+                        total_pedido_excel = 0.0
+                        for item_row in detalle_res.data:
+                            cod_item = item_row.get("codigo_producto", "")
+                            desc_item = item_row.get("producto", item_row.get("descripcion", ""))
+                            cant_item = item_row.get("cantidad", 0)
+                            precio_total_item = float(item_row.get("importe_con_desc", 0.0) or 0.0)
+                            total_pedido_excel += precio_total_item
+                            ws.append([cod_item, desc_item, cant_item, round(precio_total_item, 2)])
+
+                        # Al final de la columna precio, el total del pedido
+                        ws.append(["", "", "TOTAL DEL PEDIDO:", round(total_pedido_excel, 2)])
+
+                        # Dejando 2 filas en blanco debajo
+                        ws.append([])
+                        ws.append([])
+
+                        # Datos finales del cliente: RUC, Razón Social y Dirección de Envío
+                        ws.append(["RUC del Cliente:", ruc_cliente_excel])
+                        ws.append(["Razón Social:", razon_social_excel])
+                        ws.append(["Dirección de Envío:", direccion_envio_excel])
+
                     output.seek(0)
 
                     st.download_button(
@@ -312,7 +371,7 @@ if menu_logistica == "📦 Gestión de Pedidos":
                 else:
                     st.warning("Este pedido no contiene ítems registrados en el detalle.")
 
-                estados_posibles = ["En proceso de Alistamiento / picking", "Por Despachar", "En Ruta", "Entregado"]
+                estados_posibles = ["Registrado", "En proceso de Alistamiento / picking", "Por Despachar", "En Ruta", "Entregado"]
                 idx_actual = estados_posibles.index(p_info["estado_pedido"]) if p_info["estado_pedido"] in estados_posibles else 0
                 
                 nuevo_estado = st.selectbox("Cambiar Estado del Pedido", options=estados_posibles, index=idx_actual)
