@@ -202,6 +202,25 @@ st.markdown('</div>', unsafe_allow_html=True)
 # ==========================================
 if menu_logistica == "📦 Gestión de Pedidos":
     st.subheader("Bandeja de Pedidos para Almacén")
+
+    st.markdown(
+        """
+        <style>
+            div[data-testid="stPopover"] > button {
+                padding: 0.15rem 0.45rem !important;
+                min-height: 1.8rem !important;
+                height: 1.8rem !important;
+                font-size: 0.8rem !important;
+                line-height: 1 !important;
+                border-radius: 6px !important;
+            }
+            div[data-testid="stPopoverBody"] span[data-baseweb="tag"] {
+                display: none !important;
+            }
+        </style>
+        """,
+        unsafe_allow_html=True
+    )
     
     try:
         pedidos_res = supabase.table("pedidos").select("*").order("f_pedido", desc=True).execute()
@@ -224,21 +243,26 @@ if menu_logistica == "📦 Gestión de Pedidos":
         else:
             df_pedidos_filtrado = df_pedidos.reset_index(drop=True)
 
-        # Configuración de la tabla interactiva con selección de filas habilitada y selector de columnas
-        st.write("Seleccione un pedido en la tabla de abajo para ver su detalle de picking y empaque:")
-        
+        # Configuración de la tabla interactiva con selección de filas habilitada y selector compacto arriba a la derecha
         cols_principales_pedidos = ["n_pedido", "nombre_cliente", "vendedor", "f_req_despacho", "estado_pedido", "total_pedido_importe"]
         cols_orden_pedidos = [c for c in cols_principales_pedidos if c in df_pedidos_filtrado.columns] + [
             c for c in df_pedidos_filtrado.columns if c not in cols_principales_pedidos
         ]
         default_cols_pedidos = [c for c in cols_principales_pedidos if c in cols_orden_pedidos]
 
-        cols_visibles_pedidos = st.multiselect(
-            "Columnas a mostrar en la tabla de pedidos",
-            options=cols_orden_pedidos,
-            default=default_cols_pedidos,
-            key="cols_visibles_pedidos_almacen"
-        )
+        col_lbl_p, col_btn_p = st.columns([11, 1])
+        with col_lbl_p:
+            st.write("Seleccione un pedido en la tabla de abajo para ver su detalle de picking y empaque:")
+        with col_btn_p:
+            with st.popover("👁️", help="Elegir columnas de pedidos"):
+                cols_visibles_pedidos = st.multiselect(
+                    "Columnas",
+                    options=cols_orden_pedidos,
+                    default=default_cols_pedidos,
+                    label_visibility="collapsed",
+                    key="cols_visibles_pedidos_almacen"
+                )
+
         cols_mostrar_pedidos = cols_visibles_pedidos if cols_visibles_pedidos else cols_orden_pedidos
 
         evento_seleccion = st.dataframe(
@@ -308,7 +332,6 @@ if menu_logistica == "📦 Gestión de Pedidos":
                     df_detalle_vista.insert(4, "Fecha de Pedido", f_pedido_str)
                     df_detalle_vista.insert(5, "Fecha de Requerimiento de Despacho", p_info.get("f_req_despacho", ""))
 
-                    st.write("**Ítems del Pedido (Picking y Packing):**")
                     todas_cols_detalle = list(df_detalle_vista.columns)
                     default_cols_detalle = [
                         "Código del Producto",
@@ -320,12 +343,19 @@ if menu_logistica == "📦 Gestión de Pedidos":
                     ]
                     default_cols_detalle = [c for c in default_cols_detalle if c in todas_cols_detalle]
 
-                    cols_visibles_detalle = st.multiselect(
-                        "Columnas a mostrar en el detalle del pedido",
-                        options=todas_cols_detalle,
-                        default=default_cols_detalle,
-                        key="cols_visibles_detalle_almacen"
-                    )
+                    col_lbl_d, col_btn_d = st.columns([11, 1])
+                    with col_lbl_d:
+                        st.write("**Ítems del Pedido (Picking y Packing):**")
+                    with col_btn_d:
+                        with st.popover("👁️", help="Elegir columnas del detalle"):
+                            cols_visibles_detalle = st.multiselect(
+                                "Columnas detalle",
+                                options=todas_cols_detalle,
+                                default=default_cols_detalle,
+                                label_visibility="collapsed",
+                                key="cols_visibles_detalle_almacen"
+                            )
+
                     cols_mostrar_detalle = cols_visibles_detalle if cols_visibles_detalle else todas_cols_detalle
 
                     st.dataframe(df_detalle_vista[cols_mostrar_detalle], use_container_width=True)
