@@ -224,16 +224,25 @@ if menu_logistica == "📦 Gestión de Pedidos":
         else:
             df_pedidos_filtrado = df_pedidos.reset_index(drop=True)
 
-        # Configuración de la tabla interactiva con selección de filas habilitada y todas las columnas disponibles
+        # Configuración de la tabla interactiva con selección de filas habilitada y selector de columnas
         st.write("Seleccione un pedido en la tabla de abajo para ver su detalle de picking y empaque:")
         
         cols_principales_pedidos = ["n_pedido", "nombre_cliente", "vendedor", "f_req_despacho", "estado_pedido", "total_pedido_importe"]
         cols_orden_pedidos = [c for c in cols_principales_pedidos if c in df_pedidos_filtrado.columns] + [
             c for c in df_pedidos_filtrado.columns if c not in cols_principales_pedidos
         ]
+        default_cols_pedidos = [c for c in cols_principales_pedidos if c in cols_orden_pedidos]
+
+        cols_visibles_pedidos = st.multiselect(
+            "Columnas a mostrar en la tabla de pedidos",
+            options=cols_orden_pedidos,
+            default=default_cols_pedidos,
+            key="cols_visibles_pedidos_almacen"
+        )
+        cols_mostrar_pedidos = cols_visibles_pedidos if cols_visibles_pedidos else cols_orden_pedidos
 
         evento_seleccion = st.dataframe(
-            df_pedidos_filtrado[cols_orden_pedidos],
+            df_pedidos_filtrado[cols_mostrar_pedidos],
             use_container_width=True,
             selection_mode="single-row",
             on_select="rerun",
@@ -285,7 +294,7 @@ if menu_logistica == "📦 Gestión de Pedidos":
                     elif " " in f_pedido_str:
                         f_pedido_str = f_pedido_str.split(" ")[0]
 
-                    # Construir vista completa con todas las columnas disponibles para el selector (ícono de ojo)
+                    # Construir vista completa con todas las columnas disponibles
                     df_detalle_vista = df_detalle_raw.copy()
                     df_detalle_vista.insert(0, "Código del Producto", df_detalle_raw.get("codigo_producto", ""))
                     df_detalle_vista.insert(1, "Producto", df_detalle_raw.get("producto", df_detalle_raw.get("descripcion", "")))
@@ -300,7 +309,26 @@ if menu_logistica == "📦 Gestión de Pedidos":
                     df_detalle_vista.insert(5, "Fecha de Requerimiento de Despacho", p_info.get("f_req_despacho", ""))
 
                     st.write("**Ítems del Pedido (Picking y Packing):**")
-                    st.dataframe(df_detalle_vista, use_container_width=True)
+                    todas_cols_detalle = list(df_detalle_vista.columns)
+                    default_cols_detalle = [
+                        "Código del Producto",
+                        "Producto",
+                        "Cantidad en Unidades",
+                        "Cantidad en Docenas",
+                        "Fecha de Pedido",
+                        "Fecha de Requerimiento de Despacho"
+                    ]
+                    default_cols_detalle = [c for c in default_cols_detalle if c in todas_cols_detalle]
+
+                    cols_visibles_detalle = st.multiselect(
+                        "Columnas a mostrar en el detalle del pedido",
+                        options=todas_cols_detalle,
+                        default=default_cols_detalle,
+                        key="cols_visibles_detalle_almacen"
+                    )
+                    cols_mostrar_detalle = cols_visibles_detalle if cols_visibles_detalle else todas_cols_detalle
+
+                    st.dataframe(df_detalle_vista[cols_mostrar_detalle], use_container_width=True)
 
                     # Obtener datos fiscales del cliente (RUC y Razón Social) para el pie del Excel
                     ruc_cliente_excel = "S/N"
